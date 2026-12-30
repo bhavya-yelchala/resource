@@ -1,0 +1,39 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: resource
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: resource
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U resource"
+          --health-interval 10s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+psycopg://resource:test@127.0.0.1:5432/resource
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - run: python -m pytest
