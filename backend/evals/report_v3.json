@@ -1,0 +1,74 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": "v3",
+  "cases": 50,
+  "errors": 7,
+  "exact_match": 41,
+  "correct_per_field": {
+    "intent": 43,
+    "dates": 43,
+    "start": 41,
+    "end": 42,
+    "people": 43,
+    "budget": 43,
+    "missing": 42
+  },
+  "failures": [
+    {
+      "id": 6,
+      "wrong": {
+        "start": {
+          "expected": "06:00",
+          "got": null
+        },
+        "missing": {
+          "expected": [],
+          "got": [
+            "start"
+          ]
+        }
+      }
+    },
+    {
+      "id": 10,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 11,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 13,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 21,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 34,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 40,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 48,
+      "wrong": {
+        "start": {
+          "expected": "20:00",
+          "got": "18:00"
+        },
+        "end": {
+          "expected": null,
+          "got": "20:00"
+        }
+      }
+    },
+    {
+      "id": 50,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    }
+  ]
+}

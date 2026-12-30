@@ -3,3 +3,5 @@ pytest
 sqlalchemy
 psycopg[binary]
 python-dotenv
+
+google-genai

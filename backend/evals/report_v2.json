@@ -1,0 +1,98 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": "v2",
+  "cases": 50,
+  "errors": 2,
+  "exact_match": 44,
+  "correct_per_field": {
+    "intent": 46,
+    "dates": 47,
+    "start": 45,
+    "end": 48,
+    "people": 48,
+    "budget": 48,
+    "missing": 44
+  },
+  "failures": [
+    {
+      "id": 1,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 7,
+      "wrong": {
+        "intent": {
+          "expected": "booking",
+          "got": "other"
+        },
+        "missing": {
+          "expected": [
+            "dates",
+            "start",
+            "people"
+          ],
+          "got": []
+        }
+      }
+    },
+    {
+      "id": 13,
+      "error": "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+    },
+    {
+      "id": 18,
+      "wrong": {
+        "start": {
+          "expected": null,
+          "got": "12:00"
+        },
+        "missing": {
+          "expected": [
+            "start"
+          ],
+          "got": []
+        }
+      }
+    },
+    {
+      "id": 20,
+      "wrong": {
+        "start": {
+          "expected": null,
+          "got": "18:00"
+        },
+        "missing": {
+          "expected": [
+            "start"
+          ],
+          "got": []
+        }
+      }
+    },
+    {
+      "id": 50,
+      "wrong": {
+        "intent": {
+          "expected": "booking",
+          "got": "other"
+        },
+        "dates": {
+          "expected": [
+            "2026-12-30"
+          ],
+          "got": []
+        },
+        "start": {
+          "expected": "20:00",
+          "got": null
+        },
+        "missing": {
+          "expected": [
+            "people"
+          ],
+          "got": []
+        }
+      }
+    }
+  ]
+}
