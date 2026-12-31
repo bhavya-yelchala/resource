@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.auth import require_owner
+from app.auth import router as auth_router
 from app.database import engine
 from app.enquiries import router as enquiries_router
 from app.models import Base
@@ -15,7 +17,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="RE:SOURCE API", lifespan=lifespan)
-app.include_router(enquiries_router)
+app.include_router(auth_router)
+app.include_router(enquiries_router, dependencies=[Depends(require_owner)])
 
 
 @app.get("/health")

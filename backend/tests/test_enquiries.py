@@ -4,6 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app.auth import require_owner
 from app.enquiries import get_extractor
 from app.extraction import Enquiry
 from app.main import app
@@ -28,6 +29,7 @@ def client():
 
     app.dependency_overrides[get_session] = session
     app.dependency_overrides[get_extractor] = lambda: fake_extractor
+    app.dependency_overrides[require_owner] = lambda: "owner"
     yield TestClient(app)
     app.dependency_overrides.clear()
 
