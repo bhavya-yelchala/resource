@@ -1,10 +1,21 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import engine
+from app.enquiries import router as enquiries_router
+from app.models import Base
 
-app = FastAPI(title="RE:SOURCE API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(engine)  # creates missing tables only
+    yield
+
+
+app = FastAPI(title="RE:SOURCE API", lifespan=lifespan)
+app.include_router(enquiries_router)
 
 
 @app.get("/health")
