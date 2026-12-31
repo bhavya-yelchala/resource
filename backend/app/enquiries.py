@@ -2,13 +2,13 @@
 import logging
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.chat_import import mask_phones
+from app.chat_import import mask_phones, parse_chat
 from app.extraction import extract, missing_fields
 from app.models import Booking, EnquiryRecord, get_session
 from app.replies import Draft, draft_reply
@@ -115,6 +115,39 @@ def create(body: NewEnquiry, session: Session = Depends(get_session),
 def list_all(session: Session = Depends(get_session)):
     query = select(EnquiryRecord).order_by(EnquiryRecord.id.desc())
     return [as_dict(record) for record in session.scalars(query)]
+
+
+MAX_IMPORT = 10  # each message is one AI call
+
+
+@router.post("/import")
+def import_chat(file: UploadFile, session: Session = Depends(get_session),
+                extractor=Depends(get_extractor)):
+    raw = file.file.read(200_001)
+    if len(raw) > 200_000:
+        raise HTTPException(413, "File is too large")
+    try:
+        messages = parse_chat(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise HTTPException(422, "This is not a WhatsApp text export")
+
+    # Skip the owner's own replies and anything already in the inbox.
+    seen = set(session.scalars(select(EnquiryRecord.message)))
+    fresh = []
+    for item in messages:
+        text = item.text[:1000]
+        if item.sender != "Owner" and text.strip() and text not in seen:
+            seen.add(text)
+            fresh.append((text, item.sent_at.date()))
+
+    added = failed = 0
+    for text, sent_on in fresh[-MAX_IMPORT:]:  # newest messages
+        try:
+            create(NewEnquiry(message=text, sent_on=sent_on), session, extractor)
+            added += 1
+        except HTTPException:
+            failed += 1
+    return {"added": added, "failed": failed, "left": max(0, len(fresh) - MAX_IMPORT)}
 
 
 def decide(session: Session, enquiry_id: int, approve: bool, text: str | None = None):

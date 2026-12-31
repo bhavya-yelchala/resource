@@ -99,6 +99,26 @@ function Inbox({ onLogout }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const [note, setNote] = useState('')
+
+  async function upload(event) {
+    const input = event.target
+    const form = new FormData()
+    form.append('file', input.files[0])
+    setBusy(true)
+    setNote('Reading the chat…')
+    try {
+      const { data } = await api.post('/enquiries/import', form)
+      await load()
+      setNote(`Added ${data.added}. Failed ${data.failed}. Not yet read: ${data.left}.`)
+    } catch (e) {
+      setNote('')
+      fail(e)
+    }
+    input.value = ''
+    setBusy(false)
+  }
+
   function fail(e) {
     if (e.response?.status === 401) return onLogout()
     setError(errorText(e))
@@ -140,6 +160,11 @@ function Inbox({ onLogout }) {
           placeholder="Paste a customer message" aria-label="Customer message" required />
         <button disabled={busy}>{busy ? 'Reading…' : 'Read enquiry'}</button>
       </form>
+      <label className="card">
+        Or upload a WhatsApp chat export (.txt)
+        <input type="file" accept=".txt" disabled={busy} onChange={upload} />
+        {note && <small>{note}</small>}
+      </label>
       {error && <p className="error">{error}</p>}
       {items === null && !error && <p>Loading…</p>}
       {items?.length === 0 && <p>No enquiries yet. Paste a message to begin.</p>}

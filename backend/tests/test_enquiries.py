@@ -65,3 +65,11 @@ def test_cannot_decide_twice(client):
     number = create(client)["id"]
     client.post(f"/enquiries/{number}/reject")
     assert client.post(f"/enquiries/{number}/approve", json={}).status_code == 409
+
+
+def test_import_skips_owner_and_repeats(client):
+    chat = (b"30/12/26, 9:02 am - Customer A: Sunday 6pm, 10 players\n"
+            b"30/12/26, 9:05 am - Owner: checking\n")
+    files = {"file": ("chat.txt", chat, "text/plain")}
+    assert client.post("/enquiries/import", files=files).json()["added"] == 1
+    assert client.post("/enquiries/import", files=files).json()["added"] == 0
