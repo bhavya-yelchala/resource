@@ -13,6 +13,7 @@ from app.chat_import import mask_phones, parse_chat
 from app.extraction import PROMPT_VERSION, extract, last_usage, missing_fields
 from app.models import AiCall, Booking, EnquiryRecord, get_session
 from app.replies import Draft, draft_reply
+from app.sheets import get_sheet
 from app.slots import Venue, best_slots, free_hours
 
 router = APIRouter(prefix="/enquiries", tags=["enquiries"])
@@ -55,8 +56,25 @@ def to_hour(value: str | None) -> int | None:
     return hour if 0 <= hour <= 23 else None
 
 
-def booked_hours(session: Session, day: date) -> set[int]:
-    return set(session.scalars(select(Booking.hour).where(Booking.day == day)))
+def booked_hours(session: Session, day: date, sheet=None) -> set[int]:
+    hours = set(session.scalars(select(Booking.hour).where(Booking.day == day)))
+    if sheet:
+        try:
+            hours |= sheet.booked_hours(day)
+        except Exception as error:  # fall back to our database
+            logger.error("Sheet read failed: %s", type(error).__name__)
+    return hours
+
+
+def save_to_sheet(sheet, booking: Booking) -> str:
+    if not sheet:
+        return "off"
+    try:
+        sheet.add(booking.day, booking.hour, booking.id)
+    except Exception as error:  # the booking is already safe in the database
+        logger.error("Sheet write failed: %s", type(error).__name__)
+        return "not saved"
+    return "saved"
 
 
 def as_dict(record: EnquiryRecord) -> dict:
@@ -79,7 +97,7 @@ def find(session: Session, enquiry_id: int) -> EnquiryRecord:
 
 @router.post("", status_code=201)
 def create(body: NewEnquiry, session: Session = Depends(get_session),
-           extractor=Depends(get_extractor)):
+           extractor=Depends(get_extractor), sheet=Depends(get_sheet)):
     message = mask_phones(body.message)  # mask before it leaves our server
     found, failure = None, None
     last_usage.set((None, None))
@@ -111,7 +129,7 @@ def create(body: NewEnquiry, session: Session = Depends(get_session),
         elif found.people > VENUE.capacity:
             reply = f"Sorry, we can host up to {VENUE.capacity} players."
         else:
-            ranked = best_slots(VENUE, booked_hours(session, day), hour,
+            ranked = best_slots(VENUE, booked_hours(session, day, sheet), hour,
                                 found.people, found.budget)
             reply = draft_reply([], [h for h, _ in ranked], VENUE.price_per_hour)
 
@@ -138,12 +156,19 @@ def stats(session: Session = Depends(get_session)):
             "input_tokens": tokens_in or 0, "output_tokens": tokens_out or 0}
 
 
+@router.post("/sync")
+def sync(session: Session = Depends(get_session), sheet=Depends(get_sheet)):
+    """Retry bookings that did not reach the Sheet."""
+    results = [save_to_sheet(sheet, b) for b in session.scalars(select(Booking))]
+    return {result: results.count(result) for result in set(results)}
+
+
 MAX_IMPORT = 10  # each message is one AI call
 
 
 @router.post("/import")
 def import_chat(file: UploadFile, session: Session = Depends(get_session),
-                extractor=Depends(get_extractor)):
+                extractor=Depends(get_extractor), sheet=Depends(get_sheet)):
     raw = file.file.read(200_001)
     if len(raw) > 200_000:
         raise HTTPException(413, "File is too large")
@@ -164,7 +189,7 @@ def import_chat(file: UploadFile, session: Session = Depends(get_session),
     added = failed = 0
     for text, sent_on in fresh[-MAX_IMPORT:]:  # newest messages
         try:
-            create(NewEnquiry(message=text, sent_on=sent_on), session, extractor)
+            create(NewEnquiry(message=text, sent_on=sent_on), session, extractor, sheet)
             added += 1
         except HTTPException:
             failed += 1
@@ -196,17 +221,19 @@ def reject(enquiry_id: int, session: Session = Depends(get_session)):
 
 
 @router.post("/{enquiry_id}/book", status_code=201)
-def book(enquiry_id: int, body: BookingRequest, session: Session = Depends(get_session)):
+def book(enquiry_id: int, body: BookingRequest, session: Session = Depends(get_session),
+         sheet=Depends(get_sheet)):
     record = find(session, enquiry_id)
     if record.status != "approved":
         raise HTTPException(409, "Approve the reply first")
-    if body.hour not in free_hours(VENUE, booked_hours(session, body.day)):
+    if body.hour not in free_hours(VENUE, booked_hours(session, body.day, sheet)):
         raise HTTPException(409, "That slot is not available")
-    session.add(Booking(enquiry_id=record.id, day=body.day, hour=body.hour))
+    booking = Booking(enquiry_id=record.id, day=body.day, hour=body.hour)
+    session.add(booking)
     record.status = "booked"
     try:
         session.commit()
     except IntegrityError:
         session.rollback()
         raise HTTPException(409, "That slot was just booked")
-    return {"day": body.day, "hour": body.hour}
+    return {"day": body.day, "hour": body.hour, "sheet": save_to_sheet(sheet, booking)}

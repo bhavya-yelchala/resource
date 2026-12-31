@@ -9,6 +9,7 @@ from app.enquiries import get_extractor
 from app.extraction import Enquiry
 from app.main import app
 from app.models import Base, get_session
+from app.sheets import get_sheet
 
 
 def fake_extractor(message, sent_on):
@@ -30,6 +31,7 @@ def client():
     app.dependency_overrides[get_session] = session
     app.dependency_overrides[get_extractor] = lambda: fake_extractor
     app.dependency_overrides[require_owner] = lambda: "owner"
+    app.dependency_overrides[get_sheet] = lambda: None  # never touch a real Sheet
     yield TestClient(app)
     app.dependency_overrides.clear()
 
