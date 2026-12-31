@@ -1,0 +1,98 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": "v4",
+  "cases": 50,
+  "errors": 0,
+  "exact_match": 46,
+  "correct_per_field": {
+    "intent": 49,
+    "dates": 47,
+    "start": 48,
+    "end": 50,
+    "people": 50,
+    "budget": 50,
+    "missing": 46
+  },
+  "failures": [
+    {
+      "id": 6,
+      "wrong": {
+        "start": {
+          "expected": "06:00",
+          "got": null
+        },
+        "missing": {
+          "expected": [],
+          "got": [
+            "start"
+          ]
+        }
+      }
+    },
+    {
+      "id": 23,
+      "wrong": {
+        "dates": {
+          "expected": [
+            "2027-01-02",
+            "2027-01-03"
+          ],
+          "got": []
+        },
+        "missing": {
+          "expected": [
+            "start",
+            "people"
+          ],
+          "got": [
+            "dates",
+            "start",
+            "people"
+          ]
+        }
+      }
+    },
+    {
+      "id": 46,
+      "wrong": {
+        "dates": {
+          "expected": [
+            "2027-01-02"
+          ],
+          "got": []
+        },
+        "missing": {
+          "expected": [],
+          "got": [
+            "dates"
+          ]
+        }
+      }
+    },
+    {
+      "id": 48,
+      "wrong": {
+        "intent": {
+          "expected": "booking",
+          "got": "cancel"
+        },
+        "dates": {
+          "expected": [
+            "2026-12-31"
+          ],
+          "got": []
+        },
+        "start": {
+          "expected": "20:00",
+          "got": null
+        },
+        "missing": {
+          "expected": [
+            "people"
+          ],
+          "got": []
+        }
+      }
+    }
+  ]
+}

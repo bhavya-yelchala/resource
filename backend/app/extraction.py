@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from app.retry import with_retries
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -12,7 +13,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v4"
 logger = logging.getLogger("extraction")
 
 
@@ -47,12 +48,33 @@ Rules:
 - Do not infer AM or PM when a time such as "6 baje" is ambiguous.
 - Words like "afternoon" and "evening" alone are not exact times; use null for start.
 - "same time as last week" does not provide an independently verifiable date or time; use null or [].
+- Time expressions: "morning", "mrng", and "AM" indicate morning;
+  "evening", "night", and "PM" indicate evening. Do not guess AM/PM
+  when the message gives only an ambiguous hour.
+
+- Relative dates: Interpret "tomorrow", "today", and "weekend"
+  relative to the supplied message date. "Weekend" means the next
+  upcoming Saturday and Sunday.
+
+- Informal language: Understand common abbreviations and
+  transliterations such as "2moro" for tomorrow and "mrng" for morning.
+
+- Rescheduling: Treat requests to shift, move, or change an existing
+  booking to a new time as booking intent. Extract the requested
+  replacement date and time. Do not classify these as cancellation
+  unless the user only wants to cancel.
+
+- Recurring bookings: When a message requests a recurring booking,
+  extract the next upcoming occurrence in the dates field. Do not
+  invent additional dates.
 
 Examples:
-- Message: "Sat or Sun, whichever is cheaper"
-  Output: intent=booking, dates=["2027-01-02", "2027-01-03"], start=null, people=null.
-- Message: "repu sayantram 7pm ki slot unda? 12 members"
-  Output: intent=booking, dates=["2026-12-31"], start="19:00", people=12.
+Examples:
+- Message: "Can I book the ground for a match?"
+  Output: intent=booking, dates=[], start=null, people=null.
+
+- Message: "Is the turf available at 5 PM for 14 players?"
+  Output: intent=booking, dates=[], start="17:00", people=14.
 
 Message: <message>{message}</message>"""
 
@@ -67,14 +89,14 @@ def missing_fields(enquiry: Enquiry) -> list[str]:
 def extract(message: str, sent_on: date, client=None) -> Enquiry:
     client = client or genai.Client()
     started = time.perf_counter()
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=build_prompt(message, sent_on),
-        config={
-            "response_mime_type": "application/json",
-            "response_json_schema": Enquiry.model_json_schema(),
-        },
-    )
+    response = with_retries(lambda: client.models.generate_content(
+    model=MODEL,
+    contents=build_prompt(message, sent_on),
+    config={
+        "response_mime_type": "application/json",
+        "response_json_schema": Enquiry.model_json_schema(),
+    },
+))
     usage = response.usage_metadata
     # Log numbers only, never the message: it may hold personal data.
     logger.info(
