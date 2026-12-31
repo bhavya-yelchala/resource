@@ -73,3 +73,16 @@ def test_import_skips_owner_and_repeats(client):
     files = {"file": ("chat.txt", chat, "text/plain")}
     assert client.post("/enquiries/import", files=files).json()["added"] == 1
     assert client.post("/enquiries/import", files=files).json()["added"] == 0
+
+
+def test_ai_calls_are_counted_including_failures(client):
+    create(client)
+
+    def broken(message, sent_on):
+        raise TimeoutError
+
+    app.dependency_overrides[get_extractor] = lambda: broken
+    response = client.post("/enquiries", json={"message": "hi", "sent_on": "2026-12-31"})
+    assert response.status_code == 502
+    stats = client.get("/enquiries/stats").json()
+    assert (stats["calls"], stats["failed"]) == (2, 1)

@@ -1,16 +1,17 @@
 """Enquiry endpoints: read, draft, approve, book."""
 import logging
+import time
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.chat_import import mask_phones, parse_chat
-from app.extraction import extract, missing_fields
-from app.models import Booking, EnquiryRecord, get_session
+from app.extraction import PROMPT_VERSION, extract, last_usage, missing_fields
+from app.models import AiCall, Booking, EnquiryRecord, get_session
 from app.replies import Draft, draft_reply
 from app.slots import Venue, best_slots, free_hours
 
@@ -80,10 +81,20 @@ def find(session: Session, enquiry_id: int) -> EnquiryRecord:
 def create(body: NewEnquiry, session: Session = Depends(get_session),
            extractor=Depends(get_extractor)):
     message = mask_phones(body.message)  # mask before it leaves our server
+    found, failure = None, None
+    last_usage.set((None, None))
+    started = time.perf_counter()
     try:
         found = extractor(message, body.sent_on)
-    except Exception:
-        logger.exception("Extraction failed")
+    except Exception as error:
+        failure = type(error).__name__
+        logger.error("Extraction failed: %s", failure)  # no message text in logs
+    tokens_in, tokens_out = last_usage.get()
+    session.add(AiCall(prompt_version=PROMPT_VERSION, ok=failure is None,
+                       seconds=time.perf_counter() - started, input_tokens=tokens_in,
+                       output_tokens=tokens_out, error_type=failure))
+    session.commit()
+    if failure:
         raise HTTPException(502, "Could not read the message. Try again.")
 
     day = to_date(found.dates[0]) if found.dates else None
@@ -115,6 +126,16 @@ def create(body: NewEnquiry, session: Session = Depends(get_session),
 def list_all(session: Session = Depends(get_session)):
     query = select(EnquiryRecord).order_by(EnquiryRecord.id.desc())
     return [as_dict(record) for record in session.scalars(query)]
+
+
+@router.get("/stats")
+def stats(session: Session = Depends(get_session)):
+    calls, seconds, tokens_in, tokens_out = session.execute(select(
+        func.count(AiCall.id), func.avg(AiCall.seconds),
+        func.sum(AiCall.input_tokens), func.sum(AiCall.output_tokens))).one()
+    failed = session.scalar(select(func.count(AiCall.id)).where(AiCall.ok.is_(False)))
+    return {"calls": calls, "failed": failed, "average_seconds": round(seconds or 0, 2),
+            "input_tokens": tokens_in or 0, "output_tokens": tokens_out or 0}
 
 
 MAX_IMPORT = 10  # each message is one AI call

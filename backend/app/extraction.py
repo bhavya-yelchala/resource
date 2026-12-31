@@ -1,6 +1,7 @@
 import logging
 import os
 import time
+from contextvars import ContextVar
 from app.retry import with_retries
 from datetime import date
 from pathlib import Path
@@ -15,6 +16,8 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 PROMPT_VERSION = "v4"
 logger = logging.getLogger("extraction")
+# Token counts of the latest call in this request, for the call log.
+last_usage: ContextVar[tuple[int | None, int | None]] = ContextVar("last_usage", default=(None, None))
 
 
 class Enquiry(BaseModel):
@@ -98,6 +101,7 @@ def extract(message: str, sent_on: date, client=None) -> Enquiry:
     },
 ))
     usage = response.usage_metadata
+    last_usage.set((usage.prompt_token_count, usage.candidates_token_count))
     # Log numbers only, never the message: it may hold personal data.
     logger.info(
         "model=%s prompt=%s seconds=%.2f input_tokens=%s output_tokens=%s",
