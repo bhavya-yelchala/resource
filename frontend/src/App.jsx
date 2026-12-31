@@ -3,6 +3,9 @@ import api, { login } from './api.js'
 
 const today = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD, local time
 
+// Same opening hours as the backend venue: 6:00 to 23:00.
+const HOURS = Array.from({ length: 17 }, (_, i) => i + 6)
+
 function errorText(error) {
   const detail = error.response?.data?.detail
   return typeof detail === 'string' ? detail : 'Something went wrong. Is the backend running?'
@@ -38,6 +41,8 @@ function Login({ onDone }) {
 function Enquiry({ item, onChange, onError }) {
   const [reply, setReply] = useState(item.reply)
   const [copied, setCopied] = useState(false)
+  const [day, setDay] = useState(item.wanted_date ?? '')
+  const [hour, setHour] = useState('')
 
   async function act(action, body) {
     try {
@@ -71,6 +76,18 @@ function Enquiry({ item, onChange, onError }) {
         <button className="secondary" onClick={() => navigator.clipboard.writeText(item.reply).then(() => setCopied(true))}>
           {copied ? 'Copied' : 'Copy for WhatsApp'}
         </button>
+      )}
+      {item.status === 'approved' && item.intent === 'booking' && (
+        <div className="row">
+          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Booking date" />
+          <select value={hour} onChange={(e) => setHour(e.target.value)} aria-label="Booking time">
+            <option value="">Time</option>
+            {HOURS.map((h) => <option key={h} value={h}>{h}:00</option>)}
+          </select>
+          <button disabled={!day || !hour} onClick={() => act('book', { day, hour: Number(hour) })}>
+            Mark booked
+          </button>
+        </div>
       )}
     </article>
   )
